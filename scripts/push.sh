@@ -8,7 +8,7 @@
 # otherwise run `docker login` once yourself before using this script.
 #
 # Usage: ./scripts/push.sh            # uses APP_IMAGE_TAG from .env
-#        ./scripts/push.sh v1.0       # override the tag
+#        ./scripts/push.sh v1.1       # override the tag
 # =============================================================================
 set -Eeuo pipefail
 

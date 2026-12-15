@@ -3,7 +3,7 @@
 # start.sh - bring up the Student Information System stack
 #
 #   1. create private bridge network      (skipped if it exists)
-#   2. create named volume for DB data    (skipped if it exists)
+#   2. create named volumes for DB data and app logs (skipped if they exist)
 #   3. start PostgreSQL container         (skipped if already running)
 #   4. wait until PostgreSQL is ready     (pg_isready)
 #   5. build the C++ application image
@@ -48,12 +48,15 @@ create_network() {
 }
 
 create_volume() {
-    if volume_exists "$VOLUME_NAME"; then
-        ok "volume '${VOLUME_NAME}' already exists (data is preserved)"
-    else
-        docker volume create "$VOLUME_NAME" >/dev/null
-        ok "created volume '${VOLUME_NAME}'"
-    fi
+    local volume
+    for volume in "$VOLUME_NAME" "$LOG_VOLUME"; do
+        if volume_exists "$volume"; then
+            ok "volume '${volume}' already exists (data is preserved)"
+        else
+            docker volume create "$volume" >/dev/null
+            ok "created volume '${volume}'"
+        fi
+    done
 }
 
 start_database() {
@@ -123,6 +126,8 @@ start_app() {
         -e "DB_USER=${POSTGRES_USER}" \
         -e "DB_PASSWORD=${POSTGRES_PASSWORD}" \
         -e "SIS_LOG_LEVEL=${SIS_LOG_LEVEL}" \
+        -e "DB_CONNECT_RETRIES=${DB_CONNECT_RETRIES}" \
+        -v "${LOG_VOLUME}:/var/log/sis" \
         "${APP_IMAGE}:${APP_IMAGE_TAG}" >/dev/null
     ok "started application container '${APP_CONTAINER}'"
 }
@@ -137,7 +142,7 @@ main() {
     load_env
 
     log "1/7 Docker network";        create_network
-    log "2/7 Docker volume";         create_volume
+    log "2/7 Docker volumes";        create_volume
     log "3/7 PostgreSQL container";  start_database
     log "4/7 Database readiness";    wait_for_database
     log "5/7 Build application";     build_app_image
@@ -145,7 +150,7 @@ main() {
     log "7/7 Connectivity check";    verify_connectivity
 
     printf '\n'
-    ok "SIS is up. Try:  ./sis --help   |   ./sis ping   |   ./scripts/status.sh"
+    ok "SIS is up. Try:  ./sis help   |   ./sis list   |   ./scripts/status.sh   |   ./scripts/test.sh"
 }
 
 main "$@"
