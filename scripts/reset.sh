@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # =============================================================================
-# reset.sh - remove EVERYTHING: containers, network AND the data volume.
+# reset.sh - remove EVERYTHING: containers, network AND the data + log volumes.
 # After this, the next ./scripts/start.sh starts with an empty database
 # (sql/init.sql runs again because the volume is new).
 #
 # Usage: ./scripts/reset.sh          # asks for confirmation
 #        ./scripts/reset.sh -y       # no question (for scripts / CI)
-#        ./scripts/reset.sh --images # also delete local application images
+#        ./scripts/reset.sh --images # also delete local application + test images
 # =============================================================================
 set -Eeuo pipefail
 
@@ -45,13 +45,16 @@ confirm() {
     [[ "$answer" =~ ^[Yy]$ ]] || { log "aborted - nothing was deleted"; exit 0; }
 }
 
-remove_volume() {
-    if volume_exists "$VOLUME_NAME"; then
-        docker volume rm "$VOLUME_NAME" >/dev/null
-        ok "removed volume '${VOLUME_NAME}'"
-    else
-        ok "volume '${VOLUME_NAME}' not present - nothing to do"
-    fi
+remove_volumes() {
+    local volume
+    for volume in "$VOLUME_NAME" "$LOG_VOLUME"; do
+        if volume_exists "$volume"; then
+            docker volume rm "$volume" >/dev/null
+            ok "removed volume '${volume}'"
+        else
+            ok "volume '${volume}' not present - nothing to do"
+        fi
+    done
 }
 
 remove_images() {
@@ -62,6 +65,10 @@ remove_images() {
         ok "removed local images of ${APP_IMAGE}"
     else
         ok "no local images of ${APP_IMAGE}"
+    fi
+    if image_exists "$TEST_IMAGE"; then
+        docker image rm -f "$TEST_IMAGE" >/dev/null
+        ok "removed test image ${TEST_IMAGE}"
     fi
 }
 
@@ -74,8 +81,8 @@ main() {
     log "1/3 Stop containers and network"
     bash "${SCRIPT_DIR}/stop.sh"
 
-    log "2/3 Data volume"
-    remove_volume
+    log "2/3 Data and log volumes"
+    remove_volumes
 
     log "3/3 Images"
     if [[ "$REMOVE_IMAGES" == true ]]; then

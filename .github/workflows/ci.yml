@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (shellcheck, no docker-compose)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh sis docker/entrypoint.sh
+
+      - name: Docker Compose must not be used
+        run: |
+          if find . -name 'docker-compose*.y*ml' -o -name 'compose*.y*ml' | grep -q .; then
+            echo "::error::docker-compose files are not allowed in this project"
+            exit 1
+          fi
+
+  build-and-unit-test:
+    name: Build + unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libpqxx-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Unit tests
+        run: ctest --test-dir build -L unit --output-on-failure
+
+  integration:
+    name: Docker orchestration + integration tests
+    runs-on: ubuntu-24.04
+    needs: [lint, build-and-unit-test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make scripts executable
+        run: chmod +x scripts/*.sh sis docker/entrypoint.sh
+
+      - name: Prepare .env
+        run: |
+          cp .env.example .env
+          sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci_password_123/' .env
+          sed -i 's/^DOCKERHUB_USER=.*/DOCKERHUB_USER=ci/' .env
+
+      - name: start.sh (first run)
+        run: ./scripts/start.sh
+
+      - name: start.sh (second run - must be idempotent)
+        run: ./scripts/start.sh
+
+      - name: Integration tests
+        run: ./scripts/test.sh --integration
+
+      - name: CLI CRUD smoke test
+        run: |
+          ./sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu
+          ./sis list | grep -q "Yilmaz"
+          ./sis update --id 1001 --email ali.yilmaz@school.edu
+          ./sis get --id 1001 | grep -q "ali.yilmaz@school.edu"
+          ./sis delete --id 1001
+          if ./sis get --id 1001; then
+            echo "::error::student should have been deleted"
+            exit 1
+          fi
+
+      - name: Data survives stop/start (volume)
+        run: |
+          ./sis add --id 2002 --name Ayse --surname Demir --dept EE --email ayse@school.edu
+          ./scripts/stop.sh
+          ./scripts/start.sh
+          ./sis get --id 2002
+
+      - name: Status
+        run: ./scripts/status.sh
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker logs sis-db 2>&1 | tail -n 50 || true
+          docker exec sis-app tail -n 50 /var/log/sis/sis.log || true
+
+      - name: Clean up (stop + reset)
+        if: always()
+        run: |
+          ./scripts/stop.sh
+          ./scripts/reset.sh -y --images

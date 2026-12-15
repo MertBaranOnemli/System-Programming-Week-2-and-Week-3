@@ -51,7 +51,7 @@ load_env() {
     source "$ENV_FILE"
     set +a
 
-    POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:19}"
+    POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:latest}"
     PG_DATA_MOUNT="${PG_DATA_MOUNT:-/var/lib/postgresql}"
     POSTGRES_USER="${POSTGRES_USER:-sis_user}"
     POSTGRES_PASSWORD="${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}"
@@ -59,6 +59,7 @@ load_env() {
 
     NETWORK_NAME="${NETWORK_NAME:-sis-net}"
     VOLUME_NAME="${VOLUME_NAME:-sis-pgdata}"
+    LOG_VOLUME="${LOG_VOLUME:-sis-logs}"
     DB_CONTAINER="${DB_CONTAINER:-sis-db}"
     APP_CONTAINER="${APP_CONTAINER:-sis-app}"
 
@@ -69,6 +70,8 @@ load_env() {
 
     DB_READY_TIMEOUT="${DB_READY_TIMEOUT:-60}"
     SIS_LOG_LEVEL="${SIS_LOG_LEVEL:-INFO}"
+    DB_CONNECT_RETRIES="${DB_CONNECT_RETRIES:-3}"
+    TEST_IMAGE="sis-tests:local"
 }
 
 # ----------------------------------------------------------------------------

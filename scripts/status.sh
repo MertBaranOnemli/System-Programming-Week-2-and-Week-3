@@ -45,14 +45,17 @@ show_network() {
 }
 
 show_volume() {
-    log "Volume"
-    if volume_exists "$VOLUME_NAME"; then
-        local created
-        created="$(docker volume inspect -f '{{.CreatedAt}}' "$VOLUME_NAME")"
-        ok "'${VOLUME_NAME}' exists (created ${created}) mounted at ${PG_DATA_MOUNT}"
-    else
-        warn "volume '${VOLUME_NAME}' does not exist (no data yet)"
-    fi
+    log "Volumes"
+    local volume mount created
+    for volume in "$VOLUME_NAME" "$LOG_VOLUME"; do
+        if [[ "$volume" == "$VOLUME_NAME" ]]; then mount="$PG_DATA_MOUNT"; else mount="/var/log/sis"; fi
+        if volume_exists "$volume"; then
+            created="$(docker volume inspect -f '{{.CreatedAt}}' "$volume")"
+            ok "'${volume}' exists (created ${created}) mounted at ${mount}"
+        else
+            warn "volume '${volume}' does not exist yet"
+        fi
+    done
 }
 
 show_images() {
@@ -82,6 +85,23 @@ show_health() {
     else
         warn "Application container not running"
     fi
+
+    if container_running "$DB_CONTAINER" && db_is_ready; then
+        local count
+        count="$(docker exec "$DB_CONTAINER" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+            'SELECT count(*) FROM students' 2>/dev/null || echo '?')"
+        ok "Students stored: ${count}"
+    fi
+}
+
+show_recent_logs() {
+    log "Last application log lines (/var/log/sis/sis.log)"
+    if container_running "$APP_CONTAINER"; then
+        docker exec "$APP_CONTAINER" tail -n 5 /var/log/sis/sis.log 2>/dev/null \
+            | sed 's/^/  /' || warn "no log file yet"
+    else
+        warn "application container not running"
+    fi
 }
 
 main() {
@@ -93,6 +113,7 @@ main() {
     show_volume
     show_images
     show_health
+    show_recent_logs
 }
 
 main "$@" || true

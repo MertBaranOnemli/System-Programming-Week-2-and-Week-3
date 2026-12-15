@@ -2,7 +2,7 @@
 # =============================================================================
 # stop.sh - stop and remove the SIS containers and the private network.
 #
-# The named volume is KEPT, so student data survives a stop/start cycle.
+# The named volumes are KEPT, so student data and logs survive a stop/start.
 # To delete the data as well, use ./scripts/reset.sh
 #
 # Idempotent: safe to run when nothing is running.
@@ -35,7 +35,7 @@ main() {
     log "3/3 Docker network";        remove_network
 
     printf '\n'
-    ok "SIS stopped. Volume '${VOLUME_NAME}' kept (data preserved)."
+    ok "SIS stopped. Volumes '${VOLUME_NAME}' and '${LOG_VOLUME}' kept (data preserved)."
 }
 
 main "$@"
