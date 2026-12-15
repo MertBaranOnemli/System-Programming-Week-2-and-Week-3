@@ -9,7 +9,7 @@
 - Private bridge network `sis-net`; app reaches DB by name `sis-db`; DB port not published
 - `start.sh` (idempotent, pg_isready wait, build, run, connectivity check, trap cleanup)
 - `stop.sh`, `status.sh`, plus early `reset.sh` and `push.sh`
-- First image pushed: `YOUR-SCHOOL-USERNAME/sis-project-app:v0.2.0`
+- First image pushed: `mertbaranonemli/sis-project-app:v0.2.0`
 
 ## Decisions
 - App container runs in "idle" mode and commands are sent with `docker exec` (fast, reuses network/env); `--init` so `docker stop` is instant
